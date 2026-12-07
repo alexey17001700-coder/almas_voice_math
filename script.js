@@ -251,7 +251,7 @@ function buildTimeline(phList, speed, question) {
 /* ------------------------------------------------------------
    5. СБОРКА ГРАФА И РЕНДЕР
    ------------------------------------------------------------ */
-async function renderVoice(phList, f0, speed, reverb, question) {
+async function renderVoice(phList, f0, speed, reverb, question, soft) {
   const { segs, total } = buildTimeline(phList, speed, question);
   const octx = new OfflineAudioContext(1, total, SR);
 
