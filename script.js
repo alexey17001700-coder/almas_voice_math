@@ -155,11 +155,33 @@ function makeIR(ctx, dur, damp) {
 
 /* голосовые связки: PeriodicWave из гармоник с спадом ~1/n^1.45 */
 function makeGlottalWave(ctx, nHarm) {
+  const N = 2048;
+  const Tp = 0.40, Tn = 0.16;              // доли периода: открытие / закрытие
+  const pulse = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const t = i / N;
+    let g;
+    if (t < Tp) g = 0.5 * (1 - Math.cos(Math.PI * t / Tp));      // плавное открытие
+    else if (t < Tp + Tn) g = Math.cos(Math.PI * ((t - Tp) / Tn) * 0.5);  // быстрое закрытие
+    else g = 0;
+    pulse[i] = g;
+  }
+  let mean = 0;
+  for (let i = 0; i < N; i++) mean += pulse[i];
+  mean /= N;
+  for (let i = 0; i < N; i++) pulse[i] -= mean;   // снимаем постоянную составляющую
+
   const real = new Float32Array(nHarm + 1);
   const imag = new Float32Array(nHarm + 1);
   for (let n = 1; n <= nHarm; n++) {
-    const amp = 1 / Math.pow(n, 1.45);
-    imag[n] = amp * (n % 2 ? 1 : -0.55);     // лёгкая асимметрия = «жужжание»
+    let re = 0, im = 0;
+    for (let i = 0; i < N; i++) {
+      const a = 2 * Math.PI * n * i / N;
+      re += pulse[i] * Math.cos(a);
+      im += pulse[i] * Math.sin(a);
+    }
+    real[n] = re / N;
+    imag[n] = -im / N;
   }
   return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
 }
