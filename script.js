@@ -678,6 +678,9 @@ elSp.addEventListener('input', () => {
 elRv.addEventListener('input', () => {
   elRvv.textContent = (parseInt(elRv.value, 10) / 100).toFixed(2);
 });
+if (elSf) elSf.addEventListener('input', () => {
+  elSfv.textContent = (parseInt(elSf.value, 10) / 100).toFixed(2);
+});
 
 document.querySelectorAll('.preset').forEach(b => {
   b.addEventListener('click', () => {
