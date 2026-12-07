@@ -344,14 +344,30 @@ async function renderVoice(phList, f0, speed, reverb, question, soft) {
       asp.start(s.start); asp.stop(s.start + s.dur + 0.03);
     }
 
-    /* --- шумовой источник: белый шум → highpass --- */
+    /* --- шумовой источник: белый шум → фильтры с нужной АЧХ --- */
     if (noisy) {
       const n = octx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
       const hp = octx.createBiquadFilter(); hp.type = 'highpass';
       hp.frequency.value = def.hp || 1500; hp.Q.value = 0.7;
+      n.connect(hp);
+      let tail = hp;
+      /* АЧХ фрикативов: С — высокие, Ш — средние, Х — широкий спектр */
+      if (def.shape === 'sh') {
+        const pk = octx.createBiquadFilter(); pk.type = 'peaking';
+        pk.frequency.value = 2800; pk.Q.value = 1.1; pk.gain.value = 9;
+        hp.connect(pk); tail = pk;
+      } else if (def.shape === 's') {
+        const pk = octx.createBiquadFilter(); pk.type = 'peaking';
+        pk.frequency.value = 6500; pk.Q.value = 1.2; pk.gain.value = 10;
+        hp.connect(pk); tail = pk;
+      } else if (def.shape === 'x') {
+        const lp = octx.createBiquadFilter(); lp.type = 'lowpass';
+        lp.frequency.value = 5000; lp.Q.value = 0.6;
+        hp.connect(lp); tail = lp;
+      }
       const ng = octx.createGain();
       ng.gain.value = (T === 'vfric') ? (def.mix || 0.7) : 1;
-      n.connect(hp); hp.connect(ng); ng.connect(mix);
+      tail.connect(ng); ng.connect(mix);
       n.start(s.start); n.stop(s.start + s.dur + 0.03);
     }
 
