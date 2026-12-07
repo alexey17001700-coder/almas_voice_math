@@ -219,7 +219,9 @@ function synthesize(phList, f0, speed) {
     const t = (n - seg.start) / (seg.end - seg.start);
     const env = Math.min(1, t * 16) * (0.30 + 0.70 * Math.min(1, (1 - t) * 9));
 
-    out[n] = y * (p.a || 0.8) * env;
+    /* согласные громче: иначе щелевые и взрывные «жуются» и речь нечёткая */
+    const gain = (p.v && !p.noise && !p.stop) ? 1.0 : 1.45;
+    out[n] = y * (p.a || 0.8) * gain * env;
   }
 
   /* --- общий фейд в начале и конце --- */
