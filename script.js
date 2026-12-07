@@ -661,7 +661,7 @@ async function run(withSound) {
     return;
   }
 
-  const samples = await buildSamples(phList, f0, speed, reverb, question);
+  const samples = await buildSamples(phList, f0, speed, reverb, question, soft);
   lastBuf = samples;
   drawWave(samples);
   drawSpec(samples);
