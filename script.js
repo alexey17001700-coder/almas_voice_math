@@ -197,27 +197,51 @@ function buildTimeline(phList, speed, question) {
   segs.push({ kind:'breath', start:0, dur:0.15 });
   t = 0.15;
 
+  /* разбиваем на слова (по маркерам gap) — нужно для ударений */
+  const words = [];
+  let cur = [];
   for (const p of phList) {
-    if (p.gap) {
-      const dur = 0.13 / speed;              // микро-пауза между словами
-      segs.push({ kind:'gap', start:t, dur });
-      t += dur;
-      continue;
+    if (p.gap) { if (cur.length) words.push(cur); cur = []; }
+    else cur.push(p);
+  }
+  if (cur.length) words.push(cur);
+
+  for (let wi = 0; wi < words.length; wi++) {
+    const w = words[wi];
+    /* ударный — последний гласный слова (простая эвристика) */
+    let stressIdx = -1;
+    for (let i = w.length - 1; i >= 0; i--) {
+      const d = PH[w[i].ph];
+      if (d && d.t === 'vowel') { stressIdx = i; break; }
     }
-    const def = PH[p.ph] || PH['А'];
-    const dur = def.d / speed;
-    segs.push({ kind:'ph', def, ph:p.ph, start:t, dur });
-    t += dur;
+    for (let i = 0; i < w.length; i++) {
+      const def = PH[w[i].ph] || PH['А'];
+      const isVowel = def.t === 'vowel';
+      const stressed = (i === stressIdx);
+      let dur = def.d / speed;
+      let amp = def.a;
+      if (isVowel && !stressed) { dur *= 0.72; amp *= 0.68; }   // редукция безударных
+      if (stressed) { dur *= 1.12; amp *= 1.06; }
+      segs.push({ kind:'ph', def, ph:w[i].ph, start:t, dur, amp, stressed });
+      t += dur;
+    }
+    if (wi < words.length - 1) {
+      const gd = 0.13 / speed;                 // микро-пауза между словами
+      segs.push({ kind:'gap', start:t, dur:gd });
+      t += gd;
+    }
   }
   t += 0.30;                                 // хвост под реверберацию
 
-  /* ИНТОНАЦИЯ: падающая кривая; вопрос — подъём в конце */
+  /* ИНТОНАЦИЯ: падающая кривая; вопрос — подъём; дрожь в конце; ударный выше */
   const phSegs = segs.filter(s => s.kind === 'ph');
   const N = phSegs.length;
   phSegs.forEach((s, k) => {
     const u = N > 1 ? k / (N - 1) : 0;
     let m = 1.06 - 0.14 * u;                 // начало выше, конец ниже
     if (question && u > 0.6) m += ((u - 0.6) / 0.4) * 0.30;
+    if (u > 0.82) m *= (1 - (u - 0.82) * 0.9);   // затухание тона в конце фразы
+    if (s.stressed) m *= 1.03;                    // ударный слог чуть выше
     s.pitch = m;
   });
 
