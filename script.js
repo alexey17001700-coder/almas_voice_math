@@ -1,64 +1,71 @@
 /* ============================================================
-   ALMAS VOICE MATH — формантный синтез речи чистой математикой
-   Модель «источник — фильтр» (Klatt):
-     источник  = импульсы Розенберга (голос) или белый шум
-     фильтр    = 3 двухполюсных резонатора (F1, F2, F3)
+   ALMAS VOICE MATH v2.0 — ФОРМАНТНЫЙ СИНТЕЗ НА ГРАФЕ WEB AUDIO
    Ни одного аудиофайла. Ни одной модели. Только формулы.
+
+   ГРАФ (OfflineAudioContext):
+     источник  → PeriodicWave (40 гармоник, джиттер ±1.5%)
+     шум       → AudioBufferSourceNode (белый) → highpass
+     фильтр    → 3 × BiquadFilterNode (bandpass) = F1 · F2 · F3
+     переходы  → setTargetAtTime (коартикуляция, ~22 мс)
+     интонация → падающая кривая F0, вопрос — подъём в конце
+     дыхание   → шум через lowpass перед фразой
+     взрывные  → смычка + всплеск 10–20 мс
+     финал     → DynamicsCompressorNode → ConvolverNode (своя комната)
    ============================================================ */
 
 const SR = 22050;            // частота дискретизации
-let actx = null;
-let lastBuf = null;
+let actx = null;             // контекст воспроизведения
+let lastBuf = null;          // последний отрендеренный сигнал
 
 /* ------------------------------------------------------------
    1. ФОНЕМЫ
-   f = [F1, F2, F3] — частоты формант, Гц
-   v = 1 голосовая (импульсный источник), 0 шумовая
-   d = длительность, сек
-   a = амплитуда
-   stop  = взрывная (смычка + всплеск)
-   noise = доля шума в источнике (для звонких щелевых)
-   trill = дрожащий (для «Р»)
+   t  = тип (vowel / nasal / liquid / glide / fric / vfric / plos / vplos)
+   f  = [F1, F2, F3] — частоты формант, Гц
+   bw = [BW1, BW2, BW3] — полосы резонаторов, Гц
+   d  = длительность, сек
+   a  = амплитуда
+   hp = частота среза highpass для шумовой составляющей
+   mix= доля шума у звонких щелевых
    ------------------------------------------------------------ */
 const PH = {
   // ---- ГЛАСНЫЕ ----
-  'А': { v:1, f:[ 700,1300,2500], d:0.140, a:1.00 },
-  'Э': { v:1, f:[ 550,1800,2500], d:0.130, a:0.95 },
-  'И': { v:1, f:[ 300,2200,3000], d:0.130, a:0.90 },
-  'О': { v:1, f:[ 500, 900,2400], d:0.140, a:1.00 },
-  'У': { v:1, f:[ 350, 700,2400], d:0.130, a:0.90 },
-  'Ы': { v:1, f:[ 400,1500,2500], d:0.130, a:0.95 },
+  'А': { t:'vowel',  f:[ 700,1300,2500], bw:[ 70, 90,120], d:0.150, a:1.00 },
+  'Э': { t:'vowel',  f:[ 550,1800,2500], bw:[ 70, 90,120], d:0.140, a:0.95 },
+  'И': { t:'vowel',  f:[ 300,2200,3000], bw:[ 60, 90,130], d:0.140, a:0.90 },
+  'О': { t:'vowel',  f:[ 500, 900,2400], bw:[ 70, 90,120], d:0.150, a:1.00 },
+  'У': { t:'vowel',  f:[ 350, 700,2400], bw:[ 60, 80,120], d:0.140, a:0.90 },
+  'Ы': { t:'vowel',  f:[ 400,1500,2500], bw:[ 70, 90,120], d:0.140, a:0.95 },
 
   // ---- СОНОРНЫЕ ----
-  'М': { v:1, f:[ 250,1100,2200], d:0.090, a:0.70 },
-  'Н': { v:1, f:[ 250,1700,2600], d:0.090, a:0.70 },
-  'Л': { v:1, f:[ 350,1100,2600], d:0.080, a:0.75 },
-  'Р': { v:1, f:[ 500,1300,2500], d:0.090, a:0.80, trill:1 },
+  'М': { t:'nasal',  f:[ 250,1100,2200], bw:[ 80,100,140], d:0.095, a:0.70 },
+  'Н': { t:'nasal',  f:[ 250,1700,2600], bw:[ 80,110,150], d:0.095, a:0.70 },
+  'Л': { t:'liquid', f:[ 350,1100,2600], bw:[ 80,100,140], d:0.085, a:0.78 },
+  'Р': { t:'liquid', f:[ 500,1300,2500], bw:[ 80,100,140], d:0.095, a:0.82 },
 
   // ---- ЩЕЛЕВЫЕ (шум) ----
-  'С': { v:0, f:[4000,6500,8000], d:0.100, a:0.32 },
-  'Ш': { v:0, f:[2000,3200,4500], d:0.110, a:0.38 },
-  'Ф': { v:0, f:[1200,3000,5000], d:0.090, a:0.28 },
-  'Х': { v:0, f:[1200,2200,3500], d:0.090, a:0.28 },
-  'Щ': { v:0, f:[2200,3400,4800], d:0.120, a:0.36 },
-  'Ц': { v:0, f:[4000,6500,8000], d:0.110, a:0.34, stop:1 },
+  'С': { t:'fric',   f:[4000,6500,8000], bw:[600,900,1200], d:0.110, a:0.30, hp:3500 },
+  'Ш': { t:'fric',   f:[2000,3200,4500], bw:[500,700,1000], d:0.120, a:0.36, hp:1800 },
+  'Ф': { t:'fric',   f:[1200,3000,5000], bw:[500,800,1100], d:0.100, a:0.26, hp:1000 },
+  'Х': { t:'fric',   f:[1200,2200,3500], bw:[500,700,1000], d:0.100, a:0.26, hp: 900 },
+  'Щ': { t:'fric',   f:[2200,3400,4800], bw:[500,700,1000], d:0.130, a:0.34, hp:2000 },
+  'Ц': { t:'plos',   f:[4000,6500,8000], bw:[600,900,1200], d:0.110, a:0.32, hp:3500 },
 
   // ---- ЗВОНКИЕ ЩЕЛЕВЫЕ ----
-  'З': { v:1, f:[4000,6500,8000], d:0.090, a:0.30, noise:0.75 },
-  'Ж': { v:1, f:[2000,3200,4500], d:0.100, a:0.34, noise:0.75 },
-  'В': { v:1, f:[ 400,1200,2500], d:0.070, a:0.50, noise:0.45 },
+  'З': { t:'vfric',  f:[4000,6500,8000], bw:[600,900,1200], d:0.100, a:0.30, hp:3500, mix:0.75 },
+  'Ж': { t:'vfric',  f:[2000,3200,4500], bw:[500,700,1000], d:0.110, a:0.34, hp:1800, mix:0.75 },
+  'В': { t:'vfric',  f:[ 400,1200,2500], bw:[ 80,100,140], d:0.080, a:0.50, hp: 300, mix:0.45 },
 
   // ---- ВЗРЫВНЫЕ ----
-  'П': { v:0, f:[ 800,1200,2200], d:0.075, a:0.50, stop:1 },
-  'Б': { v:1, f:[ 800,1200,2200], d:0.075, a:0.50, stop:1 },
-  'Т': { v:0, f:[1800,2600,3500], d:0.075, a:0.50, stop:1 },
-  'Д': { v:1, f:[1800,2600,3500], d:0.075, a:0.50, stop:1 },
-  'К': { v:0, f:[1500,2200,3200], d:0.080, a:0.50, stop:1 },
-  'Г': { v:1, f:[1500,2200,3200], d:0.080, a:0.50, stop:1 },
-  'Ч': { v:0, f:[2000,3200,4500], d:0.110, a:0.34, stop:1 },
+  'П': { t:'plos',   f:[ 800,1200,2200], bw:[200,300,400], d:0.085, a:0.55, hp: 600 },
+  'Б': { t:'vplos',  f:[ 800,1200,2200], bw:[200,300,400], d:0.085, a:0.55, hp: 600 },
+  'Т': { t:'plos',   f:[1800,2600,3500], bw:[300,400,500], d:0.085, a:0.55, hp:1200 },
+  'Д': { t:'vplos',  f:[1800,2600,3500], bw:[300,400,500], d:0.085, a:0.55, hp:1200 },
+  'К': { t:'plos',   f:[1500,2200,3200], bw:[300,400,500], d:0.090, a:0.55, hp:1000 },
+  'Г': { t:'vplos',  f:[1500,2200,3200], bw:[300,400,500], d:0.090, a:0.55, hp:1000 },
+  'Ч': { t:'plos',   f:[2000,3200,4500], bw:[500,700,1000], d:0.120, a:0.34, hp:1800 },
 
   // ---- ПОЛУГЛАСНЫЙ ----
-  'Й': { v:1, f:[ 300,2200,3000], d:0.060, a:0.60 }
+  'Й': { t:'glide',  f:[ 300,2200,3000], bw:[ 60, 90,130], d:0.065, a:0.60 }
 };
 
 /* Слова, где простая транскрипция врёт — правим вручную */
@@ -118,11 +125,211 @@ function toPhonemes(text) {
 }
 
 /* ------------------------------------------------------------
-   3. РЕЗОНАТОР — сердце синтеза
+   3. ГЕНЕРАТОРЫ БУФЕРОВ (тоже математика, без файлов)
+   ------------------------------------------------------------ */
+
+/* белый шум — для щелевых и для импульсного отклика комнаты */
+function makeNoiseBuf(ctx, dur) {
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return buf;
+}
+
+/* импульсный отклик комнаты: белый шум × затухание + однополюсный lowpass */
+function makeIR(ctx, dur, damp) {
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  let y = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / len;
+    const decay = Math.pow(1 - t, 2.4);      // хвост затухает
+    const n = Math.random() * 2 - 1;
+    y += (n - y) * damp;                     // сглаживание — «комната», а не «песок»
+    d[i] = y * decay;
+  }
+  return buf;
+}
+
+/* голосовые связки: PeriodicWave из гармоник с спадом ~1/n^1.45 */
+function makeGlottalWave(ctx, nHarm) {
+  const real = new Float32Array(nHarm + 1);
+  const imag = new Float32Array(nHarm + 1);
+  for (let n = 1; n <= nHarm; n++) {
+    const amp = 1 / Math.pow(n, 1.45);
+    imag[n] = amp * (n % 2 ? 1 : -0.55);     // лёгкая асимметрия = «жужжание»
+  }
+  return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+}
+
+/* ------------------------------------------------------------
+   4. ТАЙМЛАЙН: фонемы → отрезки времени + интонация
+   ------------------------------------------------------------ */
+function buildTimeline(phList, speed, question) {
+  const segs = [];
+  let t = 0;
+
+  /* вдох перед фразой */
+  segs.push({ kind:'breath', start:0, dur:0.15 });
+  t = 0.15;
+
+  for (const p of phList) {
+    if (p.gap) {
+      const dur = 0.13 / speed;              // микро-пауза между словами
+      segs.push({ kind:'gap', start:t, dur });
+      t += dur;
+      continue;
+    }
+    const def = PH[p.ph] || PH['А'];
+    const dur = def.d / speed;
+    segs.push({ kind:'ph', def, ph:p.ph, start:t, dur });
+    t += dur;
+  }
+  t += 0.30;                                 // хвост под реверберацию
+
+  /* ИНТОНАЦИЯ: падающая кривая; вопрос — подъём в конце */
+  const phSegs = segs.filter(s => s.kind === 'ph');
+  const N = phSegs.length;
+  phSegs.forEach((s, k) => {
+    const u = N > 1 ? k / (N - 1) : 0;
+    let m = 1.06 - 0.14 * u;                 // начало выше, конец ниже
+    if (question && u > 0.6) m += ((u - 0.6) / 0.4) * 0.30;
+    s.pitch = m;
+  });
+
+  return { segs, total: Math.ceil(t * SR) };
+}
+
+/* ------------------------------------------------------------
+   5. СБОРКА ГРАФА И РЕНДЕР
+   ------------------------------------------------------------ */
+async function renderVoice(phList, f0, speed, reverb, question) {
+  const { segs, total } = buildTimeline(phList, speed, question);
+  const octx = new OfflineAudioContext(1, total, SR);
+
+  /* --- мастер-цепочка --- */
+  const master = octx.createGain();
+  master.gain.value = 0.85;
+
+  const comp = octx.createDynamicsCompressor();
+  comp.threshold.value = -20; comp.knee.value = 22; comp.ratio.value = 4;
+  comp.attack.value = 0.004; comp.release.value = 0.16;
+
+  const dry = octx.createGain(); dry.gain.value = 1 - reverb * 0.45;
+  const wet = octx.createGain(); wet.gain.value = reverb * 0.9;
+
+  const conv = octx.createConvolver();
+  conv.buffer = makeIR(octx, 0.38, 0.5);
+
+  master.connect(comp);
+  comp.connect(dry); dry.connect(octx.destination);
+  comp.connect(conv); conv.connect(wet); wet.connect(octx.destination);
+
+  /* --- общая цепочка формант: F1 → F2 → F3 --- */
+  const F = [0, 1, 2].map(() => {
+    const b = octx.createBiquadFilter();
+    b.type = 'bandpass'; b.frequency.value = 500; b.Q.value = 8;
+    return b;
+  });
+  F[0].connect(F[1]); F[1].connect(F[2]); F[2].connect(master);
+
+  const noiseBuf = makeNoiseBuf(octx, 2.5);
+  const wave = makeGlottalWave(octx, 40);
+
+  for (const s of segs) {
+    if (s.kind === 'gap') continue;
+
+    /* --- вдох --- */
+    if (s.kind === 'breath') {
+      const n = octx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+      const lp = octx.createBiquadFilter(); lp.type = 'lowpass';
+      lp.frequency.value = 600; lp.Q.value = 0.7;
+      const g = octx.createGain(); g.gain.value = 0;
+      n.connect(lp); lp.connect(g); g.connect(master);
+      g.gain.setValueAtTime(0.0001, s.start);
+      g.gain.linearRampToValueAtTime(0.05, s.start + 0.05);
+      g.gain.linearRampToValueAtTime(0.0001, s.start + s.dur);
+      n.start(s.start); n.stop(s.start + s.dur + 0.02);
+      continue;
+    }
+
+    const def = s.def;
+    const T = def.t;
+
+    /* --- форманты плывут плавно (коартикуляция) --- */
+    for (let i = 0; i < 3; i++) {
+      F[i].frequency.setTargetAtTime(def.f[i], s.start, 0.022);
+      F[i].Q.setTargetAtTime(Math.max(1.2, def.f[i] / def.bw[i]), s.start, 0.03);
+    }
+
+    const mix = octx.createGain(); mix.gain.value = 1;
+    const env = octx.createGain(); env.gain.value = 0;
+    mix.connect(env); env.connect(F[0]);
+
+    const voiced = (T === 'vowel' || T === 'nasal' || T === 'liquid' ||
+                    T === 'glide' || T === 'vplos' || T === 'vfric');
+    const noisy  = (T === 'fric' || T === 'plos' || T === 'vfric');
+
+    /* --- голосовой источник: PeriodicWave + джиттер --- */
+    if (voiced) {
+      const osc = octx.createOscillator();
+      osc.setPeriodicWave(wave);
+      const base = f0 * s.pitch;
+      osc.frequency.setValueAtTime(base, s.start);
+      for (let tt = s.start + 0.018; tt < s.start + s.dur; tt += 0.018) {
+        osc.frequency.setValueAtTime(base * (1 + (Math.random() * 2 - 1) * 0.015), tt);
+      }
+      const vg = octx.createGain();
+      vg.gain.value = (T === 'vfric') ? (1 - (def.mix || 0.7)) : 1;
+      osc.connect(vg); vg.connect(mix);
+      osc.start(s.start); osc.stop(s.start + s.dur + 0.03);
+    }
+
+    /* --- шумовой источник: белый шум → highpass --- */
+    if (noisy) {
+      const n = octx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+      const hp = octx.createBiquadFilter(); hp.type = 'highpass';
+      hp.frequency.value = def.hp || 1500; hp.Q.value = 0.7;
+      const ng = octx.createGain();
+      ng.gain.value = (T === 'vfric') ? (def.mix || 0.7) : 1;
+      n.connect(hp); hp.connect(ng); ng.connect(mix);
+      n.start(s.start); n.stop(s.start + s.dur + 0.03);
+    }
+
+    /* --- огибающая: взрывные — смычка + всплеск, остальные — мягко --- */
+    const pre = (T === 'fric' || T === 'plos' || T === 'vfric') ? 1.5 : 1.0;
+    const peak = def.a * pre;
+
+    if (T === 'plos' || T === 'vplos') {
+      const bAt = s.start + s.dur * 0.5;
+      env.gain.setValueAtTime(0.001, s.start);
+      env.gain.setValueAtTime(0.001, Math.max(s.start, bAt - 0.006));
+      env.gain.linearRampToValueAtTime(peak * 1.5, bAt + 0.005);
+      env.gain.exponentialRampToValueAtTime(0.001, s.start + s.dur);
+    } else {
+      env.gain.setValueAtTime(0.001, s.start);
+      env.gain.linearRampToValueAtTime(peak, s.start + 0.016);
+      env.gain.setValueAtTime(peak, s.start + s.dur * 0.7);
+      env.gain.setTargetAtTime(0.001, s.start + s.dur * 0.7, 0.035);
+    }
+  }
+
+  const rendered = await octx.startRendering();
+  const out = rendered.getChannelData(0);
+
+  /* нормализация */
+  let mx = 0;
+  for (let i = 0; i < out.length; i++) { const a = Math.abs(out[i]); if (a > mx) mx = a; }
+  if (mx > 0) for (let i = 0; i < out.length; i++) out[i] = out[i] / mx * 0.90;
+
+  return out;
+}
+
+/* ------------------------------------------------------------
+   6. РЕЗЕРВНЫЙ СИНТЕЗ (если OfflineAudioContext недоступен)
    y[n] = A·x[n] + B·y[n−1] + C·y[n−2]
-   B = 2·e^(−π·BW/fs)·cos(2π·F/fs)
-   C = −e^(−2π·BW/fs)
-   A = 1 − B − C
    ------------------------------------------------------------ */
 function reso(x, F, BW, st) {
   const r = Math.exp(-Math.PI * BW / SR);
@@ -135,11 +342,7 @@ function reso(x, F, BW, st) {
   return y;
 }
 
-/* ------------------------------------------------------------
-   4. СИНТЕЗ — собираем PCM-массив из фонем
-   ------------------------------------------------------------ */
-function synthesize(phList, f0, speed) {
-  /* --- таймлайн фонем --- */
+function synthesizeFallback(phList, f0, speed) {
   const segs = [];
   let total = 0;
   for (const p of phList) {
@@ -154,18 +357,14 @@ function synthesize(phList, f0, speed) {
     segs.push({ p:def, start:total, end:total + d });
     total += d;
   }
-  total += Math.round(0.07 * SR);          // хвост, чтобы резонаторы дозвучали
+  total += Math.round(0.07 * SR);
 
   const out = new Float32Array(total);
-
-  /* --- состояния трёх резонаторов --- */
   const st = [ {y1:0,y2:0}, {y1:0,y2:0}, {y1:0,y2:0} ];
-  const curF = [500, 1500, 2500];          // текущие форманты (плавно плывут)
-  let phase = 0;                           // фаза голосовых связок
-  let trillPhase = 0;
+  const curF = [500, 1500, 2500];
+  let phase = 0;
 
   for (let n = 0; n < total; n++) {
-    /* какая фонема звучит сейчас */
     let seg = segs[segs.length - 1];
     for (let i = 0; i < segs.length; i++) {
       if (n >= segs[i].start && n < segs[i].end) { seg = segs[i]; break; }
@@ -173,76 +372,51 @@ function synthesize(phList, f0, speed) {
     const p = seg.p;
     if (p.silent) { out[n] = 0; continue; }
 
-    /* --- плавная интерполяция формант (переходы между звуками) --- */
     for (let i = 0; i < 3; i++) curF[i] += (p.f[i] - curF[i]) * 0.0028;
 
-    /* --- ИСТОЧНИК --- */
     let src = 0;
     if (p.v) {
-      /* Голосовые связки: импульс Розенберга — КОРОТКИЙ всплеск, потом ТИШИНА.
-         Тишина обязательна: она даёт богатый гармониками спектр, из которого
-         форманты лепят гласный. Без тишины источник = чистая волна = свист. */
       phase += f0 / SR;
       if (phase >= 1) phase -= 1;
       const t = phase;
-      src = (t < 0.30)
-        ? 0.5 * (1 - Math.cos(Math.PI * t / 0.30))
-        : 0;
-      src -= 0.18;                              // снимаем постоянную составляющую
-      src += (Math.random() * 2 - 1) * 0.015;   // лёгкая придыхательность
+      src = (t < 0.30) ? 0.5 * (1 - Math.cos(Math.PI * t / 0.30)) : 0;
+      src -= 0.18;
+      src += (Math.random() * 2 - 1) * 0.015;
     } else {
-      /* щелевой: белый шум */
       src = Math.random() * 2 - 1;
     }
-    /* звонкие щелевые — смесь голоса и шума */
     if (p.noise) src = src * (1 - p.noise) + (Math.random() * 2 - 1) * p.noise;
-
-    /* --- взрывные: смычка (тишина) → всплеск --- */
     if (p.stop) {
       const t = (n - seg.start) / (seg.end - seg.start);
       src *= (t < 0.45) ? 0.04 : 1.7;
     }
 
-    /* --- дрожащий «Р» --- */
-    if (p.trill) {
-      trillPhase += 26 / SR;
-      src *= 0.35 + 0.65 * Math.abs(Math.sin(trillPhase * Math.PI));
-    }
-
-    /* --- ФИЛЬТР: три резонатора последовательно --- */
     let y = src;
-    y = reso(y, curF[0], 55,  st[0]);      // F1 — узкая полоса = острый пик
-    y = reso(y, curF[1], 80,  st[1]);      // F2
-    y = reso(y, curF[2], 110, st[2]);      // F3
+    y = reso(y, curF[0], 55,  st[0]);
+    y = reso(y, curF[1], 80,  st[1]);
+    y = reso(y, curF[2], 110, st[2]);
 
-    /* --- огибающая: мягкий вход/выход, чтобы не щёлкало --- */
     const t = (n - seg.start) / (seg.end - seg.start);
     const env = Math.min(1, t * 16) * (0.30 + 0.70 * Math.min(1, (1 - t) * 9));
-
-    /* согласные громче: иначе щелевые и взрывные «жуются» и речь нечёткая */
     const gain = (p.v && !p.noise && !p.stop) ? 1.0 : 1.45;
     out[n] = y * (p.a || 0.8) * gain * env;
   }
 
-  /* --- общий фейд в начале и конце --- */
   const fade = Math.round(0.012 * SR);
   for (let i = 0; i < fade && i < total; i++) {
     out[i] *= i / fade;
     out[total - 1 - i] *= i / fade;
   }
-
-  /* --- нормализация --- */
   let mx = 0;
   for (let i = 0; i < total; i++) { const a = Math.abs(out[i]); if (a > mx) mx = a; }
   if (mx > 0) for (let i = 0; i < total; i++) out[i] = out[i] / mx * 0.88;
-
   return out;
 }
 
 /* ------------------------------------------------------------
-   5. ВОСПРОИЗВЕДЕНИЕ
+   7. ВОСПРОИЗВЕДЕНИЕ
    ------------------------------------------------------------ */
-function play(samples) {
+function playBuffer(samples) {
   if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
   if (actx.state === 'suspended') actx.resume();
 
@@ -256,7 +430,7 @@ function play(samples) {
 }
 
 /* ------------------------------------------------------------
-   6. ВИЗУАЛ: осциллограмма
+   8. ВИЗУАЛ: осциллограмма
    ------------------------------------------------------------ */
 function drawWave(samples) {
   const cv = document.getElementById('wave');
@@ -264,7 +438,6 @@ function drawWave(samples) {
   const W = cv.width, H = cv.height;
   ctx.clearRect(0, 0, W, H);
 
-  /* сетка */
   ctx.strokeStyle = '#1a1714';
   ctx.lineWidth = 1;
   for (let i = 1; i < 8; i++) {
@@ -273,7 +446,6 @@ function drawWave(samples) {
   }
   ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
 
-  /* сигнал */
   ctx.strokeStyle = '#4dff88';
   ctx.lineWidth = 1.4;
   ctx.shadowColor = 'rgba(77,255,136,.6)';
@@ -290,7 +462,7 @@ function drawWave(samples) {
 }
 
 /* ------------------------------------------------------------
-   7. ВИЗУАЛ: спектрограмма (видно форманты как полосы)
+   9. ВИЗУАЛ: спектрограмма (видно форманты как полосы)
    ------------------------------------------------------------ */
 function drawSpec(samples) {
   const cv = document.getElementById('spec');
@@ -300,10 +472,10 @@ function drawSpec(samples) {
   ctx.fillStyle = '#050504';
   ctx.fillRect(0, 0, W, H);
 
-  const COLS = 170;                       // столбцов по времени
-  const BINS = 46;                        // частотных полос
-  const FMAX = 4000;                      // до 4 кГц — там все форманты
-  const WIN  = 256;                       // окно анализа
+  const COLS = 170;
+  const BINS = 46;
+  const FMAX = 4000;
+  const WIN  = 256;
 
   const colStep = Math.max(1, Math.floor(samples.length / COLS));
 
@@ -314,7 +486,6 @@ function drawSpec(samples) {
     for (let b = 0; b < BINS; b++) {
       const freq = (b + 0.5) * FMAX / BINS;
 
-      /* дискретное преобразование Фурье на одной частоте */
       let re = 0, im = 0;
       for (let i = 0; i < WIN; i++) {
         const a = 2 * Math.PI * freq * i / SR;
@@ -324,7 +495,6 @@ function drawSpec(samples) {
       }
       const mag = Math.sqrt(re * re + im * im) / WIN;
 
-      /* логарифмическая яркость */
       const v = Math.min(1, Math.pow(mag * 26, 0.62));
       if (v < 0.03) continue;
 
@@ -333,7 +503,6 @@ function drawSpec(samples) {
       const w = W / COLS + 1;
       const h = H / BINS + 1;
 
-      /* палитра: тёмно-красный → оранжевый → жёлто-белый */
       const r = Math.round(255 * Math.min(1, v * 1.5));
       const g = Math.round(190 * Math.pow(v, 1.7));
       const bl = Math.round(60 * Math.pow(v, 3.2));
@@ -342,7 +511,6 @@ function drawSpec(samples) {
     }
   }
 
-  /* подписи частот */
   ctx.fillStyle = 'rgba(255,167,38,.55)';
   ctx.font = '10px monospace';
   for (let f = 1000; f <= FMAX; f += 1000) {
@@ -352,7 +520,7 @@ function drawSpec(samples) {
 }
 
 /* ------------------------------------------------------------
-   8. ИНТЕРФЕЙС
+   10. ИНТЕРФЕЙС
    ------------------------------------------------------------ */
 const elText = document.getElementById('text');
 const elPh   = document.getElementById('ph');
@@ -360,6 +528,8 @@ const elF0   = document.getElementById('f0');
 const elF0v  = document.getElementById('f0v');
 const elSp   = document.getElementById('sp');
 const elSpv  = document.getElementById('spv');
+const elRv   = document.getElementById('rv');
+const elRvv  = document.getElementById('rvv');
 const elPlay = document.getElementById('play');
 
 function showPhonemes(list) {
@@ -370,16 +540,29 @@ function showPhonemes(list) {
     else {
       i.textContent = p.ph;
       const def = PH[p.ph];
-      i.className = (def && def.v) ? 'v' : '';
+      i.className = (def && (def.t === 'vowel' || def.t === 'nasal' ||
+                             def.t === 'liquid' || def.t === 'glide')) ? 'v' : '';
     }
     elPh.appendChild(i);
   }
 }
 
-function run() {
+/* собрать сигнал: граф Web Audio, при сбое — резервный синтез */
+async function buildSamples(phList, f0, speed, reverb, question) {
+  try {
+    return await renderVoice(phList, f0, speed, reverb, question);
+  } catch (e) {
+    console.warn('[VOICE] граф недоступен, резервный синтез:', e);
+    return synthesizeFallback(phList, f0, speed);
+  }
+}
+
+async function run(withSound) {
   const text = elText.value;
   const f0 = parseInt(elF0.value, 10);
   const speed = parseInt(elSp.value, 10) / 100;
+  const reverb = parseInt(elRv.value, 10) / 100;
+  const question = /\?/.test(text);
 
   const phList = toPhonemes(text);
   showPhonemes(phList);
@@ -390,37 +573,36 @@ function run() {
     return;
   }
 
-  const samples = synthesize(phList, f0, speed);
+  const samples = await buildSamples(phList, f0, speed, reverb, question);
   lastBuf = samples;
   drawWave(samples);
   drawSpec(samples);
-  play(samples);
+  if (withSound) playBuffer(samples);
 }
 
 /* --- события --- */
-elPlay.addEventListener('click', run);
+elPlay.addEventListener('click', () => run(true));
 
 elF0.addEventListener('input', () => { elF0v.textContent = elF0.value; });
 elSp.addEventListener('input', () => {
   elSpv.textContent = (parseInt(elSp.value, 10) / 100).toFixed(2);
 });
+elRv.addEventListener('input', () => {
+  elRvv.textContent = (parseInt(elRv.value, 10) / 100).toFixed(2);
+});
 
 document.querySelectorAll('.preset').forEach(b => {
   b.addEventListener('click', () => {
     elText.value = b.dataset.w;
-    run();
+    run(true);
   });
 });
 
 elText.addEventListener('keydown', e => {
-  if (e.key === 'Enter') { elText.blur(); run(); }
+  if (e.key === 'Enter') { elText.blur(); run(true); }
 });
 
 /* --- первый прогон: рисуем графики без звука --- */
 (function init() {
-  const phList = toPhonemes(elText.value);
-  showPhonemes(phList);
-  const samples = synthesize(phList, 120, 1);
-  drawWave(samples);
-  drawSpec(samples);
+  run(false);
 })();
