@@ -76,19 +76,20 @@
   <div class="panel math">
     <label>МАТЕМАТИКА, КОТОРАЯ ЭТО ДЕЛАЕТ</label>
     <div class="formula">
-      <div class="frow"><b>Источник (связки):</b> PeriodicWave, 40 гармоник со спадом 1/n<sup>1.45</sup> + джиттер ±1.5%</div>
-      <div class="frow"><b>Фильтр (речевой тракт):</b> 3 × BiquadFilterNode bandpass → F1 · F2 · F3, Q = F/BW</div>
-      <div class="frow"><b>Коартикуляция:</b> F.setTargetAtTime(F<sub>цель</sub>, t, 0.022) — рот не перестраивается мгновенно</div>
-      <div class="frow"><b>Шум (щелевые):</b> белый шум → highpass → те же форманты</div>
-      <div class="frow"><b>Взрывные:</b> смычка (тишина) → всплеск 10–20 мс → быстрое затухание</div>
-      <div class="frow"><b>Интонация:</b> F0 = f<sub>0</sub>·(1.06 − 0.14·u) — падает к концу; вопрос — подъём</div>
+      <div class="frow"><b>Источник (связки):</b> импульс Розенберга (плавное открытие + быстрое закрытие) → ряд Фурье → PeriodicWave, 48 гармоник + джиттер ±1.5%</div>
+      <div class="frow"><b>Придыхание:</b> белый шум −20 дБ, смешан с тоном — голос не бывает идеально чистым</div>
+      <div class="frow"><b>Фильтр (речевой тракт):</b> 5 × BiquadFilterNode bandpass → F1 · F2 · F3 · F4 · F5, Q = F/BW</div>
+      <div class="frow"><b>Коартикуляция:</b> взрывные — 7 мс, щелевые — 28 мс, гласные — 65 мс (рот не перестраивается мгновенно)</div>
+      <div class="frow"><b>Шум (щелевые):</b> белый шум → highpass + peaking по АЧХ: С — высокие, Ш — средние, Х — широкий</div>
+      <div class="frow"><b>Взрывные:</b> смычка (тишина) → всплеск 10–20 мс → аспирация (выдох) → затухание</div>
+      <div class="frow"><b>Просодия:</b> ударный слог громче и длиннее, безударные — редукция (×0.72 / ×0.68); тон падает к концу, дрожь в финале</div>
       <div class="frow"><b>Комната:</b> ConvolverNode со своим импульсным откликом (шум × затухание)</div>
       <div class="frow"><b>Плотность:</b> DynamicsCompressorNode (порог −20 дБ, 4:1)</div>
     </div>
   </div>
 
-  <footer>fs = 22050 Гц · граф Web Audio · 3 форманты · PeriodicWave + джиттер · свёртка · 0 байт аудиофайлов</footer>
+  <footer>fs = 22050 Гц · граф Web Audio · 5 формант · импульс Розенберга · коартикуляция · свёртка · 0 байт аудиофайлов</footer>
 </div>
-<script src="script.js?v=4"></script>
+<script src="script.js?v=5"></script>
 </body>
 </html>
