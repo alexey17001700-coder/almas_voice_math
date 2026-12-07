@@ -306,10 +306,13 @@ async function renderVoice(phList, f0, speed, reverb, question, soft) {
     const def = s.def;
     const T = def.t;
 
-    /* --- форманты плывут плавно (коартикуляция) --- */
-    for (let i = 0; i < 3; i++) {
-      F[i].frequency.setTargetAtTime(def.f[i], s.start, 0.022);
-      F[i].Q.setTargetAtTime(Math.max(1.2, def.f[i] / def.bw[i]), s.start, 0.03);
+    /* --- коартикуляция: разная скорость перехода по типу фонемы --- */
+    const tc = (T === 'plos' || T === 'vplos') ? 0.007
+             : (T === 'fric' || T === 'vfric') ? 0.028
+             : 0.065;                          // гласные/сонорные — плавно
+    for (let i = 0; i < 5; i++) {
+      F[i].frequency.setTargetAtTime(def.f[i], s.start, tc);
+      F[i].Q.setTargetAtTime(Math.max(1.0, def.f[i] / (def.bw[i] * softK)), s.start, tc * 1.3);
     }
 
     const mix = octx.createGain(); mix.gain.value = 1;
