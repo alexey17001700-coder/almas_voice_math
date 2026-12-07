@@ -211,9 +211,9 @@ function synthesize(phList, f0, speed) {
 
     /* --- ФИЛЬТР: три резонатора последовательно --- */
     let y = src;
-    y = reso(y, curF[0], 70,  st[0]);      // F1
-    y = reso(y, curF[1], 100, st[1]);      // F2
-    y = reso(y, curF[2], 140, st[2]);      // F3
+    y = reso(y, curF[0], 55,  st[0]);      // F1 — узкая полоса = острый пик
+    y = reso(y, curF[1], 80,  st[1]);      // F2
+    y = reso(y, curF[2], 110, st[2]);      // F3
 
     /* --- огибающая: мягкий вход/выход, чтобы не щёлкало --- */
     const t = (n - seg.start) / (seg.end - seg.start);
