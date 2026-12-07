@@ -185,8 +185,8 @@ function synthesize(phList, f0, speed) {
       phase += f0 / SR;
       if (phase >= 1) phase -= 1;
       const t = phase;
-      src = (t < 0.36)
-        ? 0.5 * (1 - Math.cos(Math.PI * t / 0.36))
+      src = (t < 0.30)
+        ? 0.5 * (1 - Math.cos(Math.PI * t / 0.30))
         : 0;
       src -= 0.18;                              // снимаем постоянную составляющую
       src += (Math.random() * 2 - 1) * 0.015;   // лёгкая придыхательность
