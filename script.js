@@ -373,7 +373,7 @@ async function renderVoice(phList, f0, speed, reverb, question, soft) {
 
     /* --- огибающая: взрывные — смычка + всплеск, остальные — мягко --- */
     const pre = (T === 'fric' || T === 'plos' || T === 'vfric') ? 1.5 : 1.0;
-    const peak = def.a * pre;
+    const peak = (s.amp || def.a) * pre;
 
     if (T === 'plos' || T === 'vplos') {
       const bAt = s.start + s.dur * 0.5;
@@ -381,6 +381,18 @@ async function renderVoice(phList, f0, speed, reverb, question, soft) {
       env.gain.setValueAtTime(0.001, Math.max(s.start, bAt - 0.006));
       env.gain.linearRampToValueAtTime(peak * 1.5, bAt + 0.005);
       env.gain.exponentialRampToValueAtTime(0.001, s.start + s.dur);
+      /* аспирация после взрыва у глухих (П, Т, К, Ц, Ч) */
+      if (def.asp) {
+        const n2 = octx.createBufferSource(); n2.buffer = noiseBuf; n2.loop = true;
+        const hp2 = octx.createBiquadFilter(); hp2.type = 'highpass';
+        hp2.frequency.value = def.hp || 1000; hp2.Q.value = 0.7;
+        const g2 = octx.createGain(); g2.gain.value = 0;
+        n2.connect(hp2); hp2.connect(g2); g2.connect(mix);
+        g2.gain.setValueAtTime(0.0001, bAt + 0.005);
+        g2.gain.linearRampToValueAtTime(0.22, bAt + 0.012);
+        g2.gain.exponentialRampToValueAtTime(0.001, bAt + 0.055);
+        n2.start(bAt + 0.005); n2.stop(bAt + 0.07);
+      }
     } else {
       env.gain.setValueAtTime(0.001, s.start);
       env.gain.linearRampToValueAtTime(peak, s.start + 0.016);
