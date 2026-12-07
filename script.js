@@ -273,16 +273,18 @@ async function renderVoice(phList, f0, speed, reverb, question, soft) {
   comp.connect(dry); dry.connect(octx.destination);
   comp.connect(conv); conv.connect(wet); wet.connect(octx.destination);
 
-  /* --- общая цепочка формант: F1 → F2 → F3 --- */
-  const F = [0, 1, 2].map(() => {
+  /* --- цепочка формант: F1 → F2 → F3 → F4 → F5 --- */
+  const F = [0, 1, 2, 3, 4].map(() => {
     const b = octx.createBiquadFilter();
     b.type = 'bandpass'; b.frequency.value = 500; b.Q.value = 8;
     return b;
   });
-  F[0].connect(F[1]); F[1].connect(F[2]); F[2].connect(master);
+  for (let i = 0; i < 4; i++) F[i].connect(F[i + 1]);
+  F[4].connect(master);
 
   const noiseBuf = makeNoiseBuf(octx, 2.5);
-  const wave = makeGlottalWave(octx, 40);
+  const wave = makeGlottalWave(octx, 48);
+  const softK = 1 + (soft || 0) * 1.6;       // «мягкость» расширяет полосы формант
 
   for (const s of segs) {
     if (s.kind === 'gap') continue;
