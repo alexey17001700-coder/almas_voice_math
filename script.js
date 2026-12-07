@@ -635,9 +635,9 @@ function showPhonemes(list) {
 }
 
 /* собрать сигнал: граф Web Audio, при сбое — резервный синтез */
-async function buildSamples(phList, f0, speed, reverb, question) {
+async function buildSamples(phList, f0, speed, reverb, question, soft) {
   try {
-    return await renderVoice(phList, f0, speed, reverb, question);
+    return await renderVoice(phList, f0, speed, reverb, question, soft);
   } catch (e) {
     console.warn('[VOICE] граф недоступен, резервный синтез:', e);
     return synthesizeFallback(phList, f0, speed);
