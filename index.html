@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>ALMAS VOICE MATH v1.0 // ФОРМАНТНЫЙ СИНТЕЗ</title>
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo">ALMAS <span>VOICE&nbsp;MATH</span></div>
+    <div class="sub">РЕЧЬ ИЗ МАТЕМАТИКИ · БЕЗ ФАЙЛОВ · БЕЗ МОДЕЛЕЙ · БЕЗ ИНТЕРНЕТА</div>
+  </header>
+
+  <div class="panel">
+    <label>ТЕКСТ ДЛЯ ПРОИЗНЕСЕНИЯ</label>
+    <input id="text" value="ПРИВЕТ БОСС" maxlength="60" autocomplete="off" spellcheck="false">
+    <div class="row presets">
+      <button class="preset" data-w="ПРИВЕТ">ПРИВЕТ</button>
+      <button class="preset" data-w="БОСС">БОСС</button>
+      <button class="preset" data-w="ДА">ДА</button>
+      <button class="preset" data-w="НЕТ">НЕТ</button>
+      <button class="preset" data-w="КАК ДЕЛА">КАК ДЕЛА</button>
+      <button class="preset" data-w="Я ТЕБЯ СЛЫШУ">Я ТЕБЯ СЛЫШУ</button>
+      <button class="preset" data-w="МОЛОКО">МОЛОКО</button>
+    </div>
+    <button id="play" class="main">▶ ПРОИЗНЕСТИ</button>
+  </div>
+
+  <div class="panel">
+    <div class="knobs">
+      <div class="knob">
+        <label>ТОН ГОЛОСА</label>
+        <div class="val"><span id="f0v">120</span> Гц</div>
+        <input type="range" id="f0" min="60" max="300" value="120">
+        <div class="hint">выше — женский, ниже — мужской</div>
+      </div>
+      <div class="knob">
+        <label>ТЕМП РЕЧИ</label>
+        <div class="val"><span id="spv">1.00</span>×</div>
+        <input type="range" id="sp" min="50" max="200" value="100">
+        <div class="hint">скорость произнесения</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <label>ФОНЕМНАЯ ЦЕПОЧКА</label>
+    <div id="ph" class="ph"></div>
+  </div>
+
+  <div class="panel">
+    <label>ОСЦИЛЛОГРАММА</label>
+    <canvas id="wave" width="900" height="150"></canvas>
+  </div>
+
+  <div class="panel">
+    <label>СПЕКТРОГРАММА — ВИДНЫ ФОРМАНТЫ (F1 · F2 · F3)</label>
+    <canvas id="spec" width="900" height="240"></canvas>
+  </div>
+
+  <div class="panel math">
+    <label>МАТЕМАТИКА, КОТОРАЯ ЭТО ДЕЛАЕТ</label>
+    <div class="formula">
+      <div class="frow"><b>Резонатор (форманта):</b> y[n] = A·x[n] + B·y[n−1] + C·y[n−2]</div>
+      <div class="frow">B = 2·e<sup>−π·BW/fs</sup>·cos(2π·F/fs) &nbsp;·&nbsp; C = −e<sup>−2π·BW/fs</sup> &nbsp;·&nbsp; A = 1 − B − C</div>
+      <div class="frow"><b>Источник (голосовые связки):</b> импульс Розенберга с частотой F0</div>
+      <div class="frow"><b>Шум (свистящие):</b> белый шум через те же резонаторы</div>
+      <div class="frow"><b>Три резонатора последовательно</b> → F1, F2, F3 → гласный звук</div>
+    </div>
+  </div>
+
+  <footer>fs = 22050 Гц · 3 резонатора · импульсный источник · 0 байт аудиофайлов</footer>
+</div>
+<script src="script.js?v=1"></script>
+</body>
+</html>
