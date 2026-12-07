@@ -336,6 +336,12 @@ async function renderVoice(phList, f0, speed, reverb, question, soft) {
       vg.gain.value = (T === 'vfric') ? (1 - (def.mix || 0.7)) : 1;
       osc.connect(vg); vg.connect(mix);
       osc.start(s.start); osc.stop(s.start + s.dur + 0.03);
+
+      /* придыхание: белый шум −20 дБ, смешан с тоном (живой голос не бывает чистым) */
+      const asp = octx.createBufferSource(); asp.buffer = noiseBuf; asp.loop = true;
+      const ag = octx.createGain(); ag.gain.value = 0.10;
+      asp.connect(ag); ag.connect(mix);
+      asp.start(s.start); asp.stop(s.start + s.dur + 0.03);
     }
 
     /* --- шумовой источник: белый шум → highpass --- */
