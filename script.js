@@ -174,7 +174,7 @@ function synthesize(phList, f0, speed) {
     if (p.silent) { out[n] = 0; continue; }
 
     /* --- плавная интерполяция формант (переходы между звуками) --- */
-    for (let i = 0; i < 3; i++) curF[i] += (p.f[i] - curF[i]) * 0.0011;
+    for (let i = 0; i < 3; i++) curF[i] += (p.f[i] - curF[i]) * 0.0022;
 
     /* --- ИСТОЧНИК --- */
     let src = 0;
