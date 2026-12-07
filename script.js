@@ -217,7 +217,7 @@ function synthesize(phList, f0, speed) {
 
     /* --- огибающая: мягкий вход/выход, чтобы не щёлкало --- */
     const t = (n - seg.start) / (seg.end - seg.start);
-    const env = Math.min(1, t * 14) * Math.min(1, (1 - t) * 11);
+    const env = Math.min(1, t * 16) * (0.30 + 0.70 * Math.min(1, (1 - t) * 9));
 
     out[n] = y * (p.a || 0.8) * env;
   }
