@@ -1,0 +1,220 @@
+/* ALMAS VOICE MATH — аналоговый синтезатор / фосфорный осциллограф */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #0b0a09;
+  --panel: #141210;
+  --line: #2a2521;
+  --amber: #ffa726;
+  --amber2: #ff7a00;
+  --green: #4dff88;
+  --dim: #8a7f74;
+  --text: #e8e0d6;
+}
+
+html, body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  min-height: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg, rgba(255,167,38,.035) 0 1px, transparent 1px 3px);
+  z-index: 9;
+}
+
+.wrap {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 18px 14px 40px;
+}
+
+/* ---------- ШАПКА ---------- */
+header {
+  border-bottom: 2px solid var(--line);
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+.logo {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: var(--amber);
+  text-shadow: 0 0 18px rgba(255,167,38,.45);
+}
+.logo span { color: var(--text); opacity: .85; }
+.sub {
+  margin-top: 6px;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  color: var(--dim);
+}
+
+/* ---------- ПАНЕЛИ ---------- */
+.panel {
+  background: linear-gradient(180deg, #17140f, #100e0c);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 4px 18px rgba(0,0,0,.5);
+}
+.panel > label {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  color: var(--amber);
+  margin-bottom: 10px;
+  opacity: .9;
+}
+
+/* ---------- ПОЛЯ ---------- */
+input[type=text], #text {
+  width: 100%;
+  background: #080706;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--green);
+  font-family: inherit;
+  font-size: 20px;
+  letter-spacing: 3px;
+  padding: 12px;
+  outline: none;
+  text-shadow: 0 0 10px rgba(77,255,136,.4);
+}
+input[type=text]:focus { border-color: var(--amber); }
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.presets { margin-top: 12px; }
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #1c1815;
+  color: var(--text);
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  padding: 9px 12px;
+  transition: .12s;
+}
+button:active { transform: translateY(1px); }
+.preset:hover { border-color: var(--amber); color: var(--amber); }
+
+button.main {
+  width: 100%;
+  margin-top: 14px;
+  padding: 16px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  color: #1a1206;
+  background: linear-gradient(180deg, #ffc14d, var(--amber2));
+  border: none;
+  box-shadow: 0 0 26px rgba(255,140,0,.35);
+}
+button.main:active { box-shadow: 0 0 12px rgba(255,140,0,.5); }
+
+/* ---------- РУЧКИ ---------- */
+.knobs { display: flex; gap: 18px; flex-wrap: wrap; }
+.knob { flex: 1 1 220px; }
+.knob label { font-size: 10px; letter-spacing: 1.4px; color: var(--dim); }
+.knob .val {
+  font-size: 22px;
+  color: var(--amber);
+  margin: 4px 0 8px;
+  text-shadow: 0 0 12px rgba(255,167,38,.4);
+}
+.knob .hint { font-size: 9px; color: #5c534b; margin-top: 6px; letter-spacing: .8px; }
+
+input[type=range] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 4px;
+  background: #080706;
+  border: 1px solid var(--line);
+  outline: none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffd27a, var(--amber2));
+  border: 2px solid #3a2a12;
+  box-shadow: 0 0 12px rgba(255,140,0,.6);
+  cursor: pointer;
+}
+input[type=range]::-moz-range-thumb {
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--amber2); border: 2px solid #3a2a12; cursor: pointer;
+}
+
+/* ---------- ФОНЕМЫ ---------- */
+.ph {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-height: 34px;
+}
+.ph i {
+  font-style: normal;
+  font-size: 13px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #0d1a12;
+  border: 1px solid #1e4a30;
+  color: var(--green);
+  letter-spacing: 1px;
+}
+.ph i.v { background: #1a1408; border-color: #5a3f10; color: var(--amber); }
+.ph i.g { background: transparent; border: 1px dashed #2a2521; color: #4a423b; }
+
+/* ---------- CANVAS ---------- */
+canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: #050504;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+/* ---------- МАТЕМАТИКА ---------- */
+.math .formula {
+  font-size: 11px;
+  line-height: 1.9;
+  color: #b9ada0;
+  background: #080706;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  overflow-x: auto;
+}
+.math .frow { white-space: nowrap; }
+.math b { color: var(--amber); }
+.math sup { color: var(--green); }
+
+footer {
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  color: #4a423b;
+  margin-top: 18px;
+}
+
+@media (max-width: 520px) {
+  .logo { font-size: 20px; }
+  input[type=text], #text { font-size: 17px; letter-spacing: 2px; }
+  .math .formula { font-size: 10px; }
+}
