@@ -649,6 +649,7 @@ async function run(withSound) {
   const f0 = parseInt(elF0.value, 10);
   const speed = parseInt(elSp.value, 10) / 100;
   const reverb = parseInt(elRv.value, 10) / 100;
+  const soft = elSf ? parseInt(elSf.value, 10) / 100 : 0.35;
   const question = /\?/.test(text);
 
   const phList = toPhonemes(text);
