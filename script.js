@@ -616,6 +616,8 @@ const elSpv  = document.getElementById('spv');
 const elRv   = document.getElementById('rv');
 const elRvv  = document.getElementById('rvv');
 const elPlay = document.getElementById('play');
+const elSf   = document.getElementById('sf');
+const elSfv  = document.getElementById('sfv');
 
 function showPhonemes(list) {
   elPh.innerHTML = '';
